@@ -8,23 +8,27 @@ from pptx.oxml.ns import qn
 from lxml import etree
 import sys
 
-NAVY = RGBColor(0x1F, 0x2A, 0x44)
+NAVY = RGBColor(0x1B, 0x2A, 0x4A)
+BODY = RGBColor(0x2C, 0x3E, 0x5A)
+ALT = RGBColor(0xF5, 0xF5, 0xF7)
 ACC = RGBColor(0x25, 0x63, 0xEB)
 DEEP = RGBColor(0x38, 0x4D, 0x81)
 LIGHT = RGBColor(0xEE, 0xF2, 0xF6)
 WARN = RGBColor(0xB4, 0x53, 0x09)
-GRAY = RGBColor(0x8A, 0x93, 0xA6)
-LINEGRAY = RGBColor(0xC9, 0xD1, 0xDC)
+GRAY = RGBColor(0x7F, 0x8F, 0xA9)
+LINEGRAY = RGBColor(0xDD, 0xE2, 0xEA)
 BAR = RGBColor(0x1E, 0x3A, 0x8A)
 WHITE = RGBColor(0xFF, 0xFF, 0xFF)
 BLACK = RGBColor(0, 0, 0)
 F = "Pretendard"
 CODE = "Consolas"
 
-prs = Presentation()
-prs.slide_width = Inches(13.333)
-prs.slide_height = Inches(7.5)
-BLANK = prs.slide_layouts[6]
+import copy
+TEMPLATE = "/home/user/donchang07/skills/chang-ppt/template.pptx"
+prs = Presentation(TEMPLATE)
+BLANK = prs.slide_layouts[3]  # 1_Agenda/Table Contents (template content example layout)
+TPL_SLIDES = list(prs.slides)
+SLDNUM = [sh for sh in TPL_SLIDES[2].shapes if sh.is_placeholder and sh.placeholder_format.type == 13][0]._element
 SW = 13.333
 
 
@@ -33,6 +37,7 @@ def set_font(run, name, size, bold=False, color=NAVY):
     run.font.bold = bold
     run.font.color.rgb = color
     rPr = run._r.get_or_add_rPr()
+    rPr.set("lang", "ko-KR")
     for tag in ("a:latin", "a:ea", "a:cs"):
         el = rPr.find(qn(tag))
         if el is None:
@@ -40,7 +45,7 @@ def set_font(run, name, size, bold=False, color=NAVY):
         el.set("typeface", name)
 
 
-def tb(slide, x, y, w, h, paras, size=14, bold=False, color=NAVY, align=PP_ALIGN.LEFT,
+def tb(slide, x, y, w, h, paras, size=14, bold=False, color=BODY, align=PP_ALIGN.LEFT,
        font=F, anchor=MSO_ANCHOR.TOP, spacing=None, margin=0.05):
     """paras: str | list of (str|list of runs). run = (text, {opts})"""
     box = slide.shapes.add_textbox(Inches(x), Inches(y), Inches(w), Inches(h))
@@ -80,7 +85,7 @@ def rect(slide, x, y, w, h, fill=None, line=None, lw=1.0, shape=MSO_SHAPE.RECTAN
     return s
 
 
-def box_text(s, paras, size=14, bold=False, color=NAVY, align=PP_ALIGN.CENTER):
+def box_text(s, paras, size=14, bold=False, color=BODY, align=PP_ALIGN.CENTER):
     tf = s.text_frame
     tf.word_wrap = True
     tf.vertical_anchor = MSO_ANCHOR.MIDDLE
@@ -116,43 +121,36 @@ def send_to_back(slide, shape):
 
 
 def master(slide):
-    """템플릿 마스터 장식 재현(원본 template.pptx 미동봉)."""
-    rect(slide, 0, 0, 0.18, 7.5, fill=BAR)
-    ln = slide.shapes.add_connector(MSO_CONNECTOR.STRAIGHT, Inches(0.4), Inches(0.95), Inches(12.95), Inches(0.95))
-    ln.line.color.rgb = BLACK; ln.line.width = Pt(0.75)
-    ln2 = slide.shapes.add_connector(MSO_CONNECTOR.STRAIGHT, Inches(0.4), Inches(0.3), Inches(0.4), Inches(7.2))
-    ln2.line.color.rgb = BLACK; ln2.line.width = Pt(0.75)
-    g = rect(slide, 0.18, 7.32, SW - 0.18, 0.18)
-    g.fill.gradient(); g.fill.gradient_angle = 0
-    st = g.fill.gradient_stops
-    st[0].color.rgb = BAR; st[0].position = 0
-    st[1].color.rgb = WHITE; st[1].position = 1.0
-    t = rect(slide, SW - 0.55, 0, 0.55, 0.55, fill=BAR, shape=MSO_SHAPE.RIGHT_TRIANGLE)
-    t.rotation = 180
-    # slide number field
-    box = slide.shapes.add_textbox(Inches(12.35), Inches(7.0), Inches(0.6), Inches(0.28))
-    p = box.text_frame.paragraphs[0]; p.alignment = PP_ALIGN.RIGHT
-    fld = etree.SubElement(p._p, qn("a:fld"))
-    fld.set("id", "{B6F15528-21DE-4FAA-801E-634DDDAF4B2B}"); fld.set("type", "slidenum")
-    rPr = etree.SubElement(fld, qn("a:rPr")); rPr.set("lang", "ko-KR"); rPr.set("sz", "1000")
-    sf = etree.SubElement(rPr, qn("a:solidFill")); c = etree.SubElement(sf, qn("a:srgbClr")); c.set("val", "8A93A6")
-    for tag in ("a:latin", "a:ea"):
-        e = etree.SubElement(rPr, qn(tag)); e.set("typeface", F)
-    tt = etree.SubElement(fld, qn("a:t")); tt.text = "‹#›"
+    """마스터 장식은 레이아웃에서 상속. 쪽번호 placeholder만 원본 템플릿에서 복사."""
+    for ph in list(slide.placeholders):
+        ph._element.getparent().remove(ph._element)
+    slide.shapes._spTree.append(copy.deepcopy(SLDNUM))
+
+
+NOTES_BODY = (
+    '<p:sp xmlns:p="http://schemas.openxmlformats.org/presentationml/2006/main" '
+    'xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main">'
+    '<p:nvSpPr><p:cNvPr id="3" name="Notes Placeholder 2"/><p:cNvSpPr><a:spLocks noGrp="1"/></p:cNvSpPr>'
+    '<p:nvPr><p:ph type="body" idx="1"/></p:nvPr></p:nvSpPr>'
+    '<p:spPr><a:xfrm><a:off x="685800" y="4400550"/><a:ext cx="5486400" cy="3600450"/></a:xfrm></p:spPr>'
+    '<p:txBody><a:bodyPr/><a:lstStyle/><a:p><a:endParaRPr lang="ko-KR"/></a:p></p:txBody></p:sp>')
 
 
 def notes(slide, text):
-    slide.notes_slide.notes_text_frame.text = text
+    ns = slide.notes_slide
+    if ns.notes_text_frame is None:
+        ns.shapes._spTree.append(etree.fromstring(NOTES_BODY))
+    ns.notes_text_frame.text = text
 
 
 def content(title, claim, desc, note="", source=None):
     s = prs.slides.add_slide(BLANK)
     master(s)
-    tb(s, 1.2, 0.22, 10.9, 0.5, title, size=24, bold=True, align=PP_ALIGN.CENTER, anchor=MSO_ANCHOR.MIDDLE)
+    tb(s, 1.2, 0.22, 10.9, 0.5, title, size=24, bold=True, color=NAVY, align=PP_ALIGN.CENTER, anchor=MSO_ANCHOR.MIDDLE)
     csize = 19 if len(claim) <= 46 else 17
-    tb(s, 0.9, 1.30, 11.6, 0.48, claim, size=csize, bold=True, color=ACC, align=PP_ALIGN.CENTER, anchor=MSO_ANCHOR.MIDDLE)
-    tb(s, 0.9, 1.80, 11.6, 0.40, desc, size=13, align=PP_ALIGN.CENTER, anchor=MSO_ANCHOR.MIDDLE)
-    l = s.shapes.add_connector(MSO_CONNECTOR.STRAIGHT, Inches((SW - 5) / 2), Inches(2.38), Inches((SW + 5) / 2), Inches(2.38))
+    tb(s, 0.65, 0.93, 12.18, 0.46, claim, size=csize, bold=True, color=ACC, align=PP_ALIGN.CENTER, anchor=MSO_ANCHOR.MIDDLE)
+    tb(s, 0.65, 1.39, 12.18, 0.34, desc, size=13, align=PP_ALIGN.CENTER, anchor=MSO_ANCHOR.MIDDLE)
+    l = s.shapes.add_connector(MSO_CONNECTOR.STRAIGHT, Inches((SW - 5) / 2), Inches(1.84), Inches((SW + 5) / 2), Inches(1.84))
     l.line.color.rgb = LINEGRAY; l.line.width = Pt(2)
     if source:
         sb = tb(s, 0.65, 7.02, 9.0, 0.22, "출처: " + source, size=10, color=GRAY, margin=0)
@@ -163,7 +161,7 @@ def content(title, claim, desc, note="", source=None):
     return s
 
 
-def table(slide, x, y, w, rows, colw, rowh=0.40, size=14, header=True, first_bold=False, hdr_fill=DEEP):
+def table(slide, x, y, w, rows, colw, rowh=0.40, size=14, header=True, first_bold=False, hdr_fill=NAVY):
     nr, nc = len(rows), len(rows[0])
     gt = slide.shapes.add_table(nr, nc, Inches(x), Inches(y), Inches(w), Inches(rowh * nr))
     t = gt.table
@@ -182,7 +180,7 @@ def table(slide, x, y, w, rows, colw, rowh=0.40, size=14, header=True, first_bol
             cell.vertical_anchor = MSO_ANCHOR.MIDDLE
             is_h = header and i == 0
             cell.fill.solid()
-            cell.fill.fore_color.rgb = hdr_fill if is_h else (LIGHT if (first_bold and j == 0) else WHITE)
+            cell.fill.fore_color.rgb = hdr_fill if is_h else (ALT if (i % 2 == 0) else WHITE)
             val = rows[i][j]
             runs = val if isinstance(val, list) else [(val, {})]
             tf = cell.text_frame; tf.word_wrap = True
@@ -192,12 +190,12 @@ def table(slide, x, y, w, rows, colw, rowh=0.40, size=14, header=True, first_bol
                 r = p.add_run(); r.text = text
                 set_font(r, o.get("font", F), o.get("size", size),
                          o.get("bold", is_h or (first_bold and j == 0)),
-                         o.get("color", WHITE if is_h else NAVY))
+                         o.get("color", WHITE if is_h else BODY))
             # borders
             tcPr = cell._tc.get_or_add_tcPr()
             for b in ("a:lnL", "a:lnR", "a:lnT", "a:lnB"):
-                ln = etree.SubElement(tcPr, qn(b)); ln.set("w", "9525")
-                sf = etree.SubElement(ln, qn("a:solidFill")); c = etree.SubElement(sf, qn("a:srgbClr")); c.set("val", "C9D1DC")
+                ln = etree.SubElement(tcPr, qn(b)); ln.set("w", "6350")
+                sf = etree.SubElement(ln, qn("a:solidFill")); c = etree.SubElement(sf, qn("a:srgbClr")); c.set("val", "7F8FA9")
             # move borders before fill per schema: lnX must precede solidFill
             fills = [e for e in tcPr if e.tag in (qn("a:solidFill"),)]
             for f_ in fills:
@@ -225,37 +223,27 @@ PARTS = ["현장소장의 암묵지 분해", "온톨로지 설계와 그래프",
 def divider(n):
     s = prs.slides.add_slide(BLANK)
     master(s)
-    tb(s, 1.2, 2.75, 6.0, 0.45, f"Part {n}", size=20, bold=True, color=ACC)
-    tb(s, 1.2, 3.25, 6.3, 1.2, PARTS[n - 1], size=36, bold=True)
-    l = s.shapes.add_connector(MSO_CONNECTOR.STRAIGHT, Inches(8.2), Inches(2.4), Inches(8.2), Inches(5.1))
+    tb(s, 0.92, 2.75, 6.0, 0.45, f"Part {n}", size=20, bold=True, color=ACC)
+    tb(s, 0.92, 3.25, 6.8, 1.2, PARTS[n - 1], size=36, bold=True, color=NAVY)
+    l = s.shapes.add_connector(MSO_CONNECTOR.STRAIGHT, Inches(7.99), Inches(2.4), Inches(7.99), Inches(5.1))
     l.line.color.rgb = LINEGRAY; l.line.width = Pt(1.5)
     paras = []
     for i, p in enumerate(PARTS, 1):
         cur = i == n
         paras.append([(f"Part {i}   {p}", {"bold": cur, "color": ACC if cur else GRAY})])
-    tb(s, 8.5, 2.55, 4.3, 2.5, paras, size=13, spacing=10)
+    tb(s, 8.3, 2.55, 4.5, 2.5, paras, size=13, spacing=10)
     return s
 
 
-# ---------------- 1. Cover ----------------
-s = prs.slides.add_slide(BLANK)
-rect(s, 0, 0, 0.18, 7.5, fill=BAR)
-g = rect(s, 0.18, 7.32, SW - 0.18, 0.18); g.fill.gradient(); g.fill.gradient_angle = 0
-st = g.fill.gradient_stops; st[0].color.rgb = BAR; st[1].color.rgb = WHITE
-tb(s, 1.2, 2.2, 11.0, 0.5, "현장 지식 그래프 실습", size=20, bold=True, color=ACC)
-tb(s, 1.2, 2.75, 11.0, 1.0, "현장소장의 암묵지를 지식 그래프로", size=40, bold=True)
-tb(s, 1.2, 3.75, 11.0, 0.5, "한중 콘크리트 양생 노하우 → 온톨로지 → Neo4j → GraphRAG", size=20, color=DEEP)
-l = s.shapes.add_connector(MSO_CONNECTOR.STRAIGHT, Inches(1.25), Inches(4.6), Inches(6.0), Inches(4.6))
-l.line.color.rgb = BLACK; l.line.width = Pt(0.75)
-tb(s, 1.2, 4.8, 11.0, 0.9, ["Dong In Chang / 장동인", "KAIST 김재철AI대학원 책임교수 / AIBB LAB 대표"], size=16, spacing=4)
-
-# ---------------- 2. Profile ----------------
-s = prs.slides.add_slide(BLANK)
-master(s)
-tb(s, 1.2, 0.22, 10.9, 0.5, "발표자 소개", size=24, bold=True, align=PP_ALIGN.CENTER, anchor=MSO_ANCHOR.MIDDLE)
-tb(s, 1.2, 2.9, 10.9, 1.6, [[("Dong In Chang / 장동인", {"size": 28, "bold": True})],
-                            [("KAIST 김재철AI대학원 책임교수", {"size": 18})],
-                            [("AIBB LAB 대표", {"size": 18})]], align=PP_ALIGN.CENTER, spacing=8)
+# ---------------- 1. Cover: 원본 1번 장의 발표 주제 글자만 교체 ----------------
+cover = TPL_SLIDES[0]
+for sh in cover.shapes:
+    if sh.has_text_frame and "Physical AI" in sh.text_frame.text:
+        p0 = sh.text_frame.paragraphs[0]
+        p0.runs[0].text = "현장소장의 암묵지를 지식 그래프로"
+        for r in p0.runs[1:]:
+            r.text = ""
+# 2. Profile: 원본 2번 장 그대로
 
 # ---------------- 3. TOC ----------------
 s = prs.slides.add_slide(BLANK)
@@ -598,13 +586,15 @@ tb(s, 1.9, 4.5, 9.5, 1.8, [
     [("다음 단계 → ", {"bold": True}), ("다른 공종(서중 콘크리트, 고소 작업 등)과 다른 현장 소장의 지식을 같은 양식으로 수집", {})]],
    size=14, spacing=12)
 
-# ---------------- Thank you ----------------
-s = prs.slides.add_slide(BLANK)
-rect(s, 0, 0, 0.18, 7.5, fill=BAR)
-g = rect(s, 0.18, 7.32, SW - 0.18, 0.18); g.fill.gradient(); g.fill.gradient_angle = 0
-st = g.fill.gradient_stops; st[0].color.rgb = BAR; st[1].color.rgb = WHITE
-tb(s, 0.65, 2.8, 12.0, 1.0, "Thank You", size=48, bold=True, align=PP_ALIGN.CENTER)
-tb(s, 0.65, 4.0, 12.0, 0.8, ["Dong In Chang / 장동인", "KAIST 김재철AI대학원 책임교수 / AIBB LAB 대표"], size=16, align=PP_ALIGN.CENTER, spacing=4)
+# ---------------- 고정 페이지 순서: 표지, 프로필, 본문..., Thank You. 예시 3~6번 삭제 ----------------
+lst = prs.slides._sldIdLst
+ids = list(lst)
+cover_id, prof_id, thanks_id = ids[0], ids[1], ids[6]
+for sid in ids[2:6]:
+    prs.part.drop_rel(sid.rId)
+    lst.remove(sid)
+lst.remove(thanks_id)
+lst.append(thanks_id)
 
 # 콘텐츠 묶음을 가용 영역 중앙으로 이동
 for sl, start, has_src in CONTENT:
@@ -618,7 +608,7 @@ for sl, start, has_src in CONTENT:
         continue
     x0 = min(sh.left for sh in grp); y0 = min(sh.top for sh in grp)
     x1 = max(sh.left + sh.width for sh in grp); y1 = max(sh.top + sh.height for sh in grp)
-    top, bot = Inches(2.62), Inches(6.78 if has_src else 7.0)
+    top, bot = Inches(2.0), Inches(6.78 if has_src else 6.91)
     left, right = Inches(0.65), Inches(12.83)
     dy = int((top + bot) / 2 - (y0 + y1) / 2)
     dx = int((left + right) / 2 - (x0 + x1) / 2)
